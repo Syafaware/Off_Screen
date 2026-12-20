@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Off_Screen — Hardware Display Power-Off Controller Showcase</title>
+
+  <!-- =========================================================================
+       PART 1: UI SETTINGS, 3-THEME PALETTE, TYPOGRAPHY & CORE ENGINE LOGIC
+       Matched directly from index.html Part 1:
+       - 3 color themes: Midnight Obsidian (default), Light Docs, Eye Care Night.
+       - 10 vibrant category color tokens (--cat-1 .. --cat-10).
+       - Calibri comfort typography CSS variables adjusted live by 20-step sliders.
+       - Isolated localStorage preferences + NavHistoryStack (Undo / Back button).
+       ========================================================================= -->
+  <style id="part1-theme-and-layout">
+    :root {
+      /* Theme 1 (Default): Midnight Obsidian */
+      --bg: #05080f;
+      --surface: #0c1220;
+      --surface2: #131c31;
+      --topbar-bg: rgba(5, 8, 15, 0.94);
+      --border: #1e2b45;
+      --text: #e2e8f0;
+      --text2: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --teal: #2dd4bf;
+      --primary: #3b82f6;
+      --primary-soft: #102042;
+      --svg-bg: #dbe3ee;
+      --code-bg: #03050a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+
+      /* Vibrant 10-Color Category Accents (Midnight Obsidian contrast) */
+      --cat-1: #38bdf8;
+      --cat-2: #a78bfa;
+      --cat-3: #f472b6;
+      --cat-4: #34d399;
+      --cat-5: #fbbf24;
+      --cat-6: #fb923c;
+      --cat-7: #f87171;
+      --cat-8: #2dd4bf;
+      --cat-9: #60a5fa;
+      --cat-10: #22d3ee;
+
+      /* Live Comfort Typography Tokens (20-step Sliders) */
+      --body-font: Calibri, "Carlito", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      --ui-font-size: 15px;
+      --ui-line-height: 1.50;
+      --ui-letter-space: 0.025em;
+      --mono-font: "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Theme 2: Light Docs (#ffffff outer canvas + soft gray inset containers) */
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --surface: #f1f5f9;
+      --surface2: #e2e8f0;
+      --topbar-bg: rgba(255, 255, 255, 0.95);
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text2: #475569;
+      --accent: #0284c7;
+      --accent2: #4f46e5;
+      --green: #059669;
+      --amber: #d97706;
+      --red: #dc2626;
+      --teal: #0d9488;
+      --primary: #2563eb;
+      --primary-soft: #dbeafe;
+      --svg-bg: #ffffff;
+      --code-bg: #1e293b;
+      --code-text: #e2e8f0;
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+
+      --cat-1: #0284c7;
+      --cat-2: #7c3aed;
+      --cat-3: #db2777;
+      --cat-4: #059669;
+      --cat-5: #d97706;
+      --cat-6: #ea580c;
+      --cat-7: #dc2626;
+      --cat-8: #0d9488;
+      --cat-9: #2563eb;
+      --cat-10: #0891b2;
+    }
+
+    /* Theme 3: Eye Care Night (Dark Matte Low-Blue-Light Olive-Sepia) */
+    [data-theme="eyecare"] {
+      --bg: #111512;
+      --surface: #171d18;
+      --surface2: #1f2721;
+      --topbar-bg: rgba(17, 21, 18, 0.95);
+      --border: #2e3a30;
+      --text: #dcd5c0;
+      --text2: #9ea894;
+      --accent: #5eead4;
+      --accent2: #a5b4fc;
+      --green: #6ee7b7;
+      --amber: #fcd34d;
+      --red: #fca5a5;
+      --teal: #5eead4;
+      --primary: #34d399;
+      --primary-soft: #14281d;
+      --svg-bg: #cfd4c6;
+      --code-bg: #0b0e0c;
+      --code-text: #dcd5c0;
+      --shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+
+      --cat-1: #5eead4;
+      --cat-2: #c4b5fd;
+      --cat-3: #f9a8d4;
+      --cat-4: #6ee7b7;
+      --cat-5: #fcd34d;
+      --cat-6: #fdba74;
+      --cat-7: #fca5a5;
+      --cat-8: #67e8f9;
+      --cat-9: #93c5fd;
+      --cat-10: #a7f3d0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--body-font);
+      font-size: var(--ui-font-size);
+      line-height: var(--ui-line-height);
+      letter-spacing: var(--ui-letter-space);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: var(--topbar-bg);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .top-btn {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-family: var(--body-font);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    }
+    .top-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--surface2); }
+    .top-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .top-btn.icon-only { padding: 7px 11px; font-size: 1.04rem; }
+    .top-btn.active-drawer { border-color: var(--amber); background: rgba(251, 191, 36, 0.14); }
+    .topbar-brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Collapsible Slide-Over Navigation Drawer */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(3px);
+      z-index: 100;
+    }
+    .overlay.show { display: block; }
+    .sidebar {
+      width: 335px;
+      max-width: 88vw;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      overflow-y: auto;
+      padding: 16px 14px 32px;
+      z-index: 110;
+      transform: translateX(-105%);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: var(--shadow);
+    }
+    .sidebar.open { transform: translateX(0); }
+    .sidebar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub { font-size: 0.74rem; color: var(--text2); }
+
+    .nav-group {
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--grp-accent, var(--accent));
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .nav-group-btn {
+      width: 100%;
+      background: var(--surface2);
+      border: none;
+      color: var(--text);
+      padding: 9px 12px;
+      font-family: var(--body-font);
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .nav-group-body { padding: 6px; background: var(--surface); }
+    .nav-group.collapsed .nav-group-body { display: none; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      margin: 3px 0;
+      border: 1px solid transparent;
+      border-bottom: 1px dashed var(--border);
+      border-left: 4px solid var(--item-accent, var(--border));
+      background: transparent;
+      color: var(--text);
+      font-family: var(--body-font);
+      font-size: 0.86rem;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .nav-item:last-child { border-bottom-color: transparent; }
+    .nav-item:hover { background: var(--surface2); border-color: var(--border); border-left-color: var(--item-accent, var(--accent)); }
+    .nav-item.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-left-color: var(--item-accent, var(--accent));
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .nav-count {
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--surface2);
+      color: var(--text2);
+      padding: 1px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    /* Main Content Container */
+    .main {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 18px 44px;
+      flex: 1;
+    }
+    .btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-family: var(--body-font);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-amber { background: rgba(251, 191, 36, 0.14); border-color: var(--amber); color: var(--amber); }
+
+    /* Hero & Collapsible Panels */
+    .home-hero-bar {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.11), rgba(129, 140, 248, 0.12));
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--accent);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+    .home-hero-bar h1 { font-size: 1.7rem; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+    .home-hero-bar p { font-size: 0.96rem; color: var(--text2); max-width: 880px; }
+
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text2);
+    }
+    .tag-accent { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: var(--accent); }
+    .tag-purple { background: rgba(167, 139, 250, 0.16); border-color: rgba(167, 139, 250, 0.35); color: var(--cat-2); }
+    .tag-teal { background: rgba(45, 212, 191, 0.16); border-color: rgba(45, 212, 191, 0.35); color: var(--teal); }
+    .tag-amber { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.35); color: var(--amber); }
+    .tag-green { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--stat-accent, var(--accent));
+      border-radius: 10px;
+      padding: 12px 15px;
+    }
+    .stat-lbl { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); }
+    .stat-val { font-size: 0.98rem; font-weight: 800; color: var(--text); margin-top: 3px; }
+
+    .dash-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--panel-accent, var(--accent));
+      border-radius: 14px;
+      margin-bottom: 18px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 70px;
+    }
+    .dash-panel-header {
+      width: 100%;
+      background: var(--surface);
+      border: none;
+      color: var(--text);
+      padding: 14px 18px;
+      font-family: var(--body-font);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .dash-panel-header:hover { background: var(--surface2); }
+    .dash-panel-title { font-size: 1.08rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+    .dash-panel-meta { font-size: 0.8rem; color: var(--text2); display: flex; align-items: center; gap: 10px; font-family: var(--mono-font); }
+    .dash-panel-body { padding: 18px; border-top: 1px dashed var(--border); }
+    .dash-panel.collapsed .dash-panel-body { display: none; }
+    .chev { transition: transform 0.18s; font-size: 0.84rem; color: var(--text2); }
+    .dash-panel.collapsed .chev, .q-card:not(.open) .chev, .nav-group.collapsed .chev { transform: rotate(-90deg); }
+
+    /* Individualized Layout Helpers */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .info-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--card-accent, var(--accent));
+      border-radius: 10px;
+      padding: 15px 16px;
+    }
+    .info-card h3 { font-size: 0.98rem; font-weight: 800; margin-bottom: 10px; color: var(--text); }
+    .info-card ul { margin: 0 0 0 18px; color: var(--text2); }
+    .info-card li { margin-bottom: 7px; }
+    .info-card li strong { color: var(--text); }
+
+    /* Interactive Runtime Lifecycle Stepper (Off_Screen Individualized Component) */
+    .stepper-wrap {
+      margin-top: 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--cat-1);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .stepper-wrap h3 { font-size: 1rem; font-weight: 800; margin-bottom: 10px; }
+    .step-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .step-tab {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text2);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-family: var(--body-font);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .step-tab:hover { border-color: var(--accent); color: var(--text); }
+    .step-tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .step-detail {
+      display: grid;
+      grid-template-columns: minmax(260px, 1.45fr) minmax(240px, 1fr);
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      align-items: start;
+    }
+    .step-detail h4 { font-size: 0.98rem; font-weight: 800; margin-bottom: 6px; color: var(--text); }
+    .step-meta {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono-font);
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .kv-k { color: var(--text2); }
+    .kv-v { color: var(--accent); font-weight: 700; }
+    .kv-on { color: var(--green); font-weight: 700; }
+    .kv-off { color: var(--amber); font-weight: 700; }
+
+    /* Accordion Problem/Fix Cards */
+    .q-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--card-accent, var(--accent));
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .q-card.open { border-color: var(--card-accent, var(--accent)); box-shadow: var(--shadow); }
+    .q-head { padding: 13px 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .q-head:hover { background: rgba(148, 163, 184, 0.07); }
+    .q-title { font-size: 0.98rem; font-weight: 800; color: var(--text); }
+    .q-body { display: none; padding: 14px 16px 16px; border-top: 1px dashed var(--border); background: var(--surface); }
+    .q-card.open .q-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .p-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; }
+    .p-label { font-family: var(--mono-font); font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; }
+    .p-label.issue { color: var(--red); }
+    .p-label.cause { color: var(--amber); }
+    .p-label.fix { color: var(--green); }
+    .p-text { font-size: 0.9rem; color: var(--text2); }
+
+    /* Code & Tables */
+    code {
+      font-family: var(--mono-font);
+      background: rgba(148, 163, 184, 0.18);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.85em;
+    }
+    .code-wrap { position: relative; margin: 10px 0; border-radius: 9px; overflow: hidden; border: 1px solid var(--border); background: var(--code-bg); }
+    .code-head {
+      display: flex; justify-content: space-between; align-items: center; padding: 7px 12px;
+      background: #1e293b; color: #cbd5e1; font-size: 0.74rem; font-weight: 700;
+    }
+    pre {
+      background: var(--code-bg); color: var(--code-text); padding: 13px 15px;
+      overflow-x: auto; font-size: 0.83rem; line-height: 1.55;
+      font-family: var(--mono-font);
+    }
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.14); border: none; color: #e2e8f0;
+      padding: 3px 10px; border-radius: 5px; font-size: 0.73rem; font-weight: 700; cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(56, 189, 248, 0.38); color: #fff; }
+
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 10px; }
+    .filter-input {
+      flex: 1; min-width: 220px; max-width: 380px;
+      background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-family: var(--body-font); font-size: 0.88rem; outline: none;
+    }
+    .filter-input:focus { border-color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 0.88em; background: var(--surface); }
+    .data-table th, .data-table td { border-bottom: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table th { background: var(--primary-soft); color: var(--primary); font-weight: 800; }
+    .param-col { font-family: var(--mono-font); color: var(--teal); font-weight: 700; white-space: nowrap; }
+    .default-col { font-family: var(--mono-font); color: var(--amber); font-weight: 700; white-space: nowrap; }
+    .desc-col { color: var(--text2); }
+
+    /* Skill Badges */
+    .skill-badge-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .skill-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      color: var(--text);
+    }
+
+    /* Right Side Drawer for Typography & Display Settings (Part 1) */
+    .side-drawer {
+      position: fixed;
+      top: 56px;
+      right: 16px;
+      width: 370px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 76px);
+      background: var(--surface);
+      border: 1px solid var(--amber);
+      border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.48);
+      z-index: 140;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .side-drawer.open { display: flex; }
+    .drawer-head {
+      padding: 12px 15px;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(56, 189, 248, 0.10));
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .drawer-title { font-size: 0.96rem; font-weight: 800; color: var(--amber); }
+    .drawer-sub { font-size: 0.74rem; color: var(--text2); }
+    .drawer-body { overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .bm-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .slider-row { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .slider-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: var(--text); }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .theme-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .theme-pill {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 7px 6px; font-family: var(--body-font); font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .theme-pill.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    /* Toast Notification Banner */
+    .toast-banner {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      z-index: 260;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Site Footer */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 14px 20px;
+      font-size: 0.82rem;
+      color: var(--text2);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .syafaware-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      color: var(--text);
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+
+    @media (max-width: 760px) {
+      .topbar { padding: 8px 12px; gap: 6px; }
+      .main { padding: 14px 12px 36px; }
+      .step-detail { grid-template-columns: 1fr; }
+      .side-drawer { right: 8px; left: 8px; width: auto; top: 58px; }
+    }
+    @media (max-width: 520px) {
+      .home-lbl, .topbar-brand-pill { display: none; }
+      .top-btn { padding: 6px 9px; }
+    }
+  </style>
+
+  <!-- PART 1B: CORE THEME, TYPOGRAPHY & NAVIGATION HISTORY ENGINE -->
+  <script id="part1-core-logic">
+    const STORAGE_KEY = "off_screen_showcase_ui_v1";
+    const THEMES = [
+      { id: "dark", icon: "🌙", label: "Midnight Obsidian" },
+      { id: "light", icon: "☀️", label: "Light Docs" },
+      { id: "eyecare", icon: "🌿", label: "Eye Care Night" }
+    ];
+    const DEFAULT_UI = { theme: "dark", fontSize: 15, lineHeight: 1.50, letterSpace: 0.025 };
+
+    const NavHistoryStack = {
+      stack: ["top"],
+      push(targetId) {
+        if (this.stack[this.stack.length - 1] !== targetId) {
+          this.stack.push(targetId);
+          if (this.stack.length > 30) this.stack.shift();
+        }
+        updateBackButton();
+      },
+      pop() {
+        if (this.stack.length <= 1) return null;
+        this.stack.pop();
+        updateBackButton();
+        return this.stack[this.stack.length - 1];
+      }
+    };
+
+    function loadUiState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? Object.assign({}, DEFAULT_UI, JSON.parse(raw)) : Object.assign({}, DEFAULT_UI);
+      } catch (e) {
+        return Object.assign({}, DEFAULT_UI);
+      }
+    }
+
+    let uiState = loadUiState();
+
+    function saveUiState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(uiState)); } catch (e) {}
+    }
+
+    function applyTheme(themeId, silent) {
+      uiState.theme = THEMES.some(t => t.id === themeId) ? themeId : "dark";
+      if (uiState.theme === "dark") {
+        document.documentElement.removeAttribute("data-theme");
+      } else {
+        document.documentElement.setAttribute("data-theme", uiState.theme);
+      }
+      const cur = THEMES.find(t => t.id === uiState.theme);
+      const btn = document.getElementById("themeBtn");
+      if (btn) {
+        btn.textContent = cur.icon;
+        btn.title = "Theme: " + cur.label + " (Click to cycle)";
+      }
+      document.querySelectorAll(".theme-pill").forEach(p => {
+        p.classList.toggle("active", p.dataset.theme === uiState.theme);
+      });
+      saveUiState();
+      if (!silent) showToast("Theme: " + cur.label);
+    }
+
+    function cycleTheme() {
+      const idx = THEMES.findIndex(t => t.id === uiState.theme);
+      applyTheme(THEMES[(idx + 1) % THEMES.length].id, false);
+    }
+
+    function applyTypography() {
+      const root = document.documentElement.style;
+      root.setProperty("--ui-font-size", uiState.fontSize + "px");
+      root.setProperty("--ui-line-height", Number(uiState.lineHeight).toFixed(2));
+      root.setProperty("--ui-letter-space", Number(uiState.letterSpace).toFixed(3) + "em");
+
+      const fsVal = document.getElementById("fsVal");
+      const lhVal = document.getElementById("lhVal");
+      const lsVal = document.getElementById("lsVal");
+      if (fsVal) fsVal.textContent = uiState.fontSize + " px";
+      if (lhVal) lhVal.textContent = Number(uiState.lineHeight).toFixed(2);
+      if (lsVal) lsVal.textContent = Number(uiState.letterSpace).toFixed(3) + " em";
+
+      const fsInp = document.getElementById("fsSlider");
+      const lhInp = document.getElementById("lhSlider");
+      const lsInp = document.getElementById("lsSlider");
+      if (fsInp) fsInp.value = uiState.fontSize;
+      if (lhInp) lhInp.value = uiState.lineHeight;
+      if (lsInp) lsInp.value = uiState.letterSpace;
+      saveUiState();
+    }
+
+    function resetTypography() {
+      uiState.fontSize = DEFAULT_UI.fontSize;
+      uiState.lineHeight = DEFAULT_UI.lineHeight;
+      uiState.letterSpace = DEFAULT_UI.letterSpace;
+      applyTypography();
+      showToast("Typography reset to Calibri defaults");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toastBanner");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 1900);
+    }
+
+    function updateBackButton() {
+      const btn = document.getElementById("backBtn");
+      if (btn) btn.disabled = NavHistoryStack.stack.length <= 1;
+    }
+
+    function toggleSidebar(force) {
+      const sb = document.getElementById("sidebar");
+      const ov = document.getElementById("overlay");
+      const open = typeof force === "boolean" ? force : !sb.classList.contains("open");
+      sb.classList.toggle("open", open);
+      ov.classList.toggle("show", open);
+    }
+
+    function toggleSettingsDrawer(force) {
+      const dr = document.getElementById("settingsDrawer");
+      const btn = document.getElementById("settingsBtn");
+      const open = typeof force === "boolean" ? force : !dr.classList.contains("open");
+      dr.classList.toggle("open", open);
+      if (btn) btn.classList.toggle("active-drawer", open);
+    }
+
+    function toggleMenuGroup(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("collapsed");
+    }
+
+    function togglePanel(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("collapsed");
+    }
+
+    function setAllPanels(expand) {
+      document.querySelectorAll(".dash-panel").forEach(p => p.classList.toggle("collapsed", !expand));
+      showToast(expand ? "All sections expanded" : "All sections collapsed");
+    }
+
+    function jumpToSection(id, recordHistory) {
+      toggleSidebar(false);
+      if (recordHistory !== false) NavHistoryStack.push(id);
+      document.querySelectorAll(".nav-item[data-sec]").forEach(n => {
+        n.classList.toggle("active", n.dataset.sec === id);
+      });
+      if (id === "top") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove("collapsed");
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function goBackNav() {
+      const prev = NavHistoryStack.pop();
+      if (prev) jumpToSection(prev, false);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        toggleSidebar(false);
+        toggleSettingsDrawer(false);
+      }
+    });
+  </script>
+</head>
+<body>
+
+  <!-- Collapsible Slide-Over Navigation Drawer (Part 1 Shell) -->
+  <div class="overlay" id="overlay" onclick="toggleSidebar(false)"></div>
+  <aside class="sidebar" id="sidebar" aria-label="Off_Screen Navigation">
+    <div class="sidebar-head">
+      <div>
+        <div class="brand-title">🖥️ Off_Screen</div>
+        <div class="brand-sub">Hardware Display Power-Off Controller</div>
+      </div>
+      <button class="top-btn icon-only" onclick="toggleSidebar(false)" title="Close Menu">&times;</button>
+    </div>
+
+    <button class="nav-item active" data-sec="top" style="--item-accent:var(--accent);" onclick="jumpToSection('top')">
+      <span>🏠 Project Hero &amp; Specs</span>
+    </button>
+
+    <div class="nav-group" id="menu-grp-sections" style="--grp-accent:var(--accent);">
+      <button class="nav-group-btn" onclick="toggleMenuGroup('menu-grp-sections')">
+        <span>📂 Showcase Sections</span><span class="chev">▼</span>
+      </button>
+      <div class="nav-group-body">
+        <button class="nav-item" data-sec="overview" style="--item-accent:var(--cat-1);" onclick="jumpToSection('overview')">
+          <span>01. Full Item Overview</span><span class="nav-count">Lifecycle</span>
+        </button>
+        <button class="nav-item" data-sec="problems" style="--item-accent:var(--cat-7);" onclick="jumpToSection('problems')">
+          <span>02. Problem Statement &amp; Fixes</span><span class="nav-count">4</span>
+        </button>
+        <button class="nav-item" data-sec="architecture" style="--item-accent:var(--cat-8);" onclick="jumpToSection('architecture')">
+          <span>03. Power &amp; Lock Matrix</span><span class="nav-count">4 Cases</span>
+        </button>
+        <button class="nav-item" data-sec="personalization" style="--item-accent:var(--cat-5);" onclick="jumpToSection('personalization')">
+          <span>04. Personalization Config</span><span class="nav-count">8 CFG</span>
+        </button>
+        <button class="nav-item" data-sec="learning" style="--item-accent:var(--cat-2);" onclick="jumpToSection('learning')">
+          <span>05. Learning &amp; Skills</span><span class="nav-count">9 Tags</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="nav-group" id="menu-grp-actions" style="--grp-accent:var(--amber);">
+      <button class="nav-group-btn" onclick="toggleMenuGroup('menu-grp-actions')">
+        <span>⚙️ Quick Controls</span><span class="chev">▼</span>
+      </button>
+      <div class="nav-group-body">
+        <button class="nav-item" style="--item-accent:var(--cat-4);" onclick="setAllPanels(true); toggleSidebar(false);">
+          <span>📂 Expand All Panels</span>
+        </button>
+        <button class="nav-item" style="--item-accent:var(--cat-6);" onclick="setAllPanels(false); toggleSidebar(false);">
+          <span>📁 Collapse All Panels</span>
+        </button>
+        <button class="nav-item" style="--item-accent:var(--cat-3);" onclick="toggleSidebar(false); toggleSettingsDrawer(true);">
+          <span>Aa Typography &amp; Theme</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Sticky Minimal Header (Matched to index.html Part 1) -->
+  <header class="topbar">
+    <div class="top-left">
+      <button class="top-btn icon-only" id="menuBtn" onclick="toggleSidebar(true)" title="Open Collapsible Menu" aria-label="Menu">☰</button>
+      <button class="top-btn icon-only" id="backBtn" onclick="goBackNav()" title="Go Back (Undo Last Section)" aria-label="Go Back" disabled>←</button>
+      <button class="top-btn" onclick="jumpToSection('top')" title="Back to Top">
+        <span>🏠</span><span class="home-lbl">Top</span>
+      </button>
+      <span class="topbar-brand-pill"><span class="brand-dot"></span> Off_Screen</span>
+    </div>
+
+    <div class="top-right">
+      <button class="top-btn" id="settingsBtn" onclick="toggleSettingsDrawer()" title="Comfort Typography &amp; Layout Controls">Aa</button>
+      <button class="top-btn icon-only" id="themeBtn" onclick="cycleTheme()" title="Cycle Color Theme" aria-label="Cycle Color Theme">🌙</button>
+    </div>
+  </header>
+
+  <!-- Typography & Display Controls Drawer -->
+  <section class="side-drawer" id="settingsDrawer" aria-label="Comfort Typography and Theme Controls">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-title">Aa Display &amp; Comfort Typography</div>
+        <div class="drawer-sub">3-Theme Palette + Live 20-Step Calibri Sliders</div>
+      </div>
+      <button class="top-btn icon-only" style="padding:3px 9px;font-size:0.85rem;" onclick="toggleSettingsDrawer(false)">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="bm-card">
+        <strong style="font-size:0.84rem;">Color Theme</strong>
+        <div class="theme-pills">
+          <button class="theme-pill" data-theme="dark" onclick="applyTheme('dark')">🌙 Obsidian</button>
+          <button class="theme-pill" data-theme="light" onclick="applyTheme('light')">☀️ Light</button>
+          <button class="theme-pill" data-theme="eyecare" onclick="applyTheme('eyecare')">🌿 Eye Care</button>
+        </div>
+      </div>
+
+      <div class="bm-card">
+        <strong style="font-size:0.84rem;">Calibri Comfort Sliders</strong>
+        <div class="slider-row">
+          <div class="slider-lbl"><span>Font Size</span><span id="fsVal">15 px</span></div>
+          <input id="fsSlider" type="range" min="12" max="22" step="0.5" value="15" oninput="uiState.fontSize=parseFloat(this.value);applyTypography();" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-lbl"><span>Line Height</span><span id="lhVal">1.50</span></div>
+          <input id="lhSlider" type="range" min="1.25" max="2.00" step="0.0375" value="1.50" oninput="uiState.lineHeight=parseFloat(this.value);applyTypography();" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-lbl"><span>Letter Spacing</span><span id="lsVal">0.025 em</span></div>
+          <input id="lsSlider" type="range" min="0" max="0.08" step="0.004" value="0.025" oninput="uiState.letterSpace=parseFloat(this.value);applyTypography();" />
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <button class="btn btn-amber" onclick="resetTypography()">Reset Defaults</button>
+          <button class="btn" onclick="setAllPanels(true)">Expand All</button>
+          <button class="btn" onclick="setAllPanels(false)">Collapse All</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero Block -->
+    <section class="home-hero-bar">
+      <div class="tag-row">
+        <span class="tag tag-accent">Windows Display Power Utility</span>
+        <span class="tag tag-purple">VBScript + Batch + PowerShell + C# Win32 Hooks</span>
+        <span class="tag tag-teal">Zero-UAC After Setup</span>
+        <span class="tag tag-amber">Zero Registry Keys</span>
+        <span class="tag tag-green">Sleep/Hibernate Lock Safe</span>
+      </div>
+      <h1>Off_Screen — Hardware Display Power-Off Controller</h1>
+      <p>
+        A portable Windows utility that powers off the physical display backlight on demand while keeping CPU, network, games, downloads, and AI chats active—ignoring accidental mouse bumps, waking cleanly on a single click or keypress, and preserving native OS password locking for real Sleep and Hibernate.
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-card" style="--stat-accent:var(--cat-1);">
+          <div class="stat-lbl">Display Control</div>
+          <div class="stat-val">SC_MONITORPOWER + SendInput</div>
+        </div>
+        <div class="stat-card" style="--stat-accent:var(--cat-2);">
+          <div class="stat-lbl">Input Interception</div>
+          <div class="stat-val">WH_KEYBOARD_LL / WH_MOUSE_LL</div>
+        </div>
+        <div class="stat-card" style="--stat-accent:var(--cat-8);">
+          <div class="stat-lbl">Lock Management</div>
+          <div class="stat-val">Scoped powrprof.dll Toggle</div>
+        </div>
+        <div class="stat-card" style="--stat-accent:var(--cat-4);">
+          <div class="stat-lbl">Idle Overhead</div>
+          <div class="stat-val">Event-Driven (~0% CPU)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 OVERVIEW -->
+    <section class="dash-panel" id="overview" style="--panel-accent:var(--cat-1);">
+      <button class="dash-panel-header" onclick="togglePanel('overview')">
+        <span class="dash-panel-title">🖥️ Full Item Overview</span>
+        <span class="dash-panel-meta">01 / OVERVIEW <span class="chev">▼</span></span>
+      </button>
+      <div class="dash-panel-body">
+        <div class="grid-2">
+          <div class="info-card" style="--card-accent:var(--cat-1);">
+            <h3>Core Capabilities</h3>
+            <ul>
+              <li><strong>Physical Backlight Cutoff:</strong> Sends hardware <code>SC_MONITORPOWER</code> (<code>MONITOR_OFF = 2</code>) instead of drawing a software black overlay, actually turning off the panel backlight.</li>
+              <li><strong>Background Work Uninterrupted:</strong> Holds <code>ES_CONTINUOUS | ES_SYSTEM_REQUIRED</code> while active so active processes, AI chats, downloads, and tasks continue running instead of dropping into sleep.</li>
+              <li><strong>Anti-Mouse-Bump Protection:</strong> Tracks cursor movement and display state via <code>GUID_CONSOLE_DISPLAY_STATE</code>. Accidental mouse nudges re-extinguish cleanly once the cursor settles without display stuttering.</li>
+              <li><strong>1-Click / 1-Key Instant Wake:</strong> Low-level input hooks catch the first key press or mouse button click and actively pulse display wake until Windows reports <code>_displayState == 1</code>.</li>
+              <li><strong>Scoped Sign-In Bypass + Real Sleep Safety:</strong> Temporarily sets <code>CONSOLELOCK = 0</code> via native <code>powrprof.dll</code> strictly while active, restores <code>1</code> immediately on wake, and locks before suspend if real Sleep/Hibernate occurs mid-session.</li>
+            </ul>
+          </div>
+
+          <div class="info-card" style="--card-accent:var(--cat-2);">
+            <h3>Folder Structure</h3>
+            <div class="code-wrap">
+              <div class="code-head"><span>PORTABLE PACKAGE TREE</span></div>
+              <pre>Off_Screen\
+ ├── Off_Screen.vbs          # Silent launcher &amp; whitelist router
+ ├── Off_Screen.bat          # Config header + PowerShell/C# Win32 engine
+ ├── Generate_Shortcuts.bat  # Independent local .lnk builder
+ ├── .offscreen_task_path    # Hidden marker (auto-created on 1st run)
+ └── Off_Screen.lnk          # Generated locally (cut/move to Desktop/Start)</pre>
+            </div>
+            <p style="font-size:0.9rem;color:var(--text2);margin-top:8px;">
+              To bind a global keyboard shortcut (such as <code>Ctrl + Alt + Num 0</code>), move <code>Off_Screen.lnk</code> to the Desktop or Start Menu Programs folder and assign the shortcut key manually in Properties. Single-instance execution is enforced via a named <code>Mutex</code> (<code>Local\OffScreen_Portable_Guard</code>).
+            </p>
+          </div>
+        </div>
+
+        <!-- Individualized Interactive Runtime Lifecycle -->
+        <div class="stepper-wrap">
+          <h3>Interactive Runtime Lifecycle</h3>
+          <div class="step-tabs">
+            <button class="step-tab active" onclick="showStage('launch', this)">1. Launch &amp; Key Release</button>
+            <button class="step-tab" onclick="showStage('active', this)">2. Display Off (Active)</button>
+            <button class="step-tab" onclick="showStage('bump', this)">3. Mouse Bump Recovery</button>
+            <button class="step-tab" onclick="showStage('wake', this)">4. 1-Click / 1-Key Wake</button>
+            <button class="step-tab" onclick="showStage('suspend', this)">5. Suspend Safety Net</button>
+          </div>
+          <div class="step-detail" id="stageDetail"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 PROBLEM STATEMENT -->
+    <section class="dash-panel" id="problems" style="--panel-accent:var(--cat-7);">
+      <button class="dash-panel-header" onclick="togglePanel('problems')">
+        <span class="dash-panel-title">🛠️ Problem Statement &amp; Engineering Fixes</span>
+        <span class="dash-panel-meta">02 / PROBLEMS <span class="chev">▼</span></span>
+      </button>
+      <div class="dash-panel-body">
+        <div class="q-card open" style="--card-accent:var(--cat-7);">
+          <div class="q-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="q-title">Problem 01 — Silent Startup Failure &amp; 64-Bit Handle Bug</span>
+            <span class="chev">▼</span>
+          </div>
+          <div class="q-body">
+            <div class="p-box">
+              <div class="p-label issue">Issue</div>
+              <div class="p-text">Early versions exited silently with no display change when triggered via <code>Off_Screen.vbs</code>.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label cause">Root Cause</div>
+              <div class="p-text">PowerShell 5.1 <code>Add-Type</code> failed to resolve WinForms/Drawing assemblies without <code>-ReferencedAssemblies</code>, hidden behind <code>WindowStyle Hidden</code>. Also, casting <code>(IntPtr)(-1)</code> on 64-bit passed an invalid handle instead of a valid window handle.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label fix">Implemented Fix</div>
+              <div class="p-text">Added explicit <code>-ReferencedAssemblies</code>, targeted <code>this.Handle</code> for <code>MONITOR_OFF</code>, and built a dark bottom-right <code>Show-OffScreenError</code> fallback card so runtime errors are never silent.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="q-card open" style="--card-accent:var(--cat-6);">
+          <div class="q-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="q-title">Problem 02 — Multi-Click Wake &amp; Display Stutter</span>
+            <span class="chev">▼</span>
+          </div>
+          <div class="q-body">
+            <div class="p-box">
+              <div class="p-label issue">Issue</div>
+              <div class="p-text">Waking the screen required 3–4 mouse clicks or keypresses, and background checks raced with wake attempts causing on/off flicker.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label cause">Root Cause</div>
+              <div class="p-text">The script exited immediately on the first click before the monitor actually turned on, while a cancelled <code>+1/-1</code> mouse jiggle failed to clear Windows display-off input absorption.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label fix">Implemented Fix</div>
+              <div class="p-text">Added a dedicated wake loop (<code>PulseDisplayOn</code>) that sets <code>ES_DISPLAY_REQUIRED</code>, broadcasts <code>PostMessage(HWND_BROADCAST, SC_MONITORPOWER, MONITOR_ON)</code>, and injects an unassigned key-up (<code>0xFF</code>) via <code>SendInput</code> until Windows confirms <code>_displayState == 1</code>.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="q-card open" style="--card-accent:var(--cat-5);">
+          <div class="q-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="q-title">Problem 03 — Sign-In Screen vs. Sleep/Hibernate Privacy Leak</span>
+            <span class="chev">▼</span>
+          </div>
+          <div class="q-body">
+            <div class="p-box">
+              <div class="p-label issue">Issue</div>
+              <div class="p-text">Setting global <code>CONSOLELOCK 0</code> removed the Sign-in screen on <code>Off_Screen</code> wake, but exposed the desktop for 2–3 seconds and flashed a terminal window after real Sleep or Hibernate.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label cause">Root Cause</div>
+              <div class="p-text">Windows shares <code>CONSOLELOCK</code> between screen-off standby and real Sleep/Hibernate; a post-wake Task Scheduler script runs too late after Winlogon already resumes the desktop.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label fix">Implemented Fix</div>
+              <div class="p-text">Reverted global <code>CONSOLELOCK = 1</code>, deleted the deprecated <code>AutoLock_On_Sleep_Hibernate</code> task, and moved scoped <code>CONSOLELOCK</code> toggling directly into <code>Off_Screen</code> via native <code>powrprof.dll</code> APIs (0 ms terminal flash) plus a <code>PBT_APMSUSPEND</code> pre-sleep lock handler.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="q-card open" style="--card-accent:var(--cat-3);">
+          <div class="q-head" onclick="this.parentElement.classList.toggle('open')">
+            <span class="q-title">Problem 04 — Uncompiled .exe Failure &amp; Shortcut Portability</span>
+            <span class="chev">▼</span>
+          </div>
+          <div class="q-body">
+            <div class="p-box">
+              <div class="p-label issue">Issue</div>
+              <div class="p-text">Auto-compiling an <code>.exe</code> via PowerShell failed on restricted setups, and hardcoded shortcut paths broke whenever folders moved or synced across devices.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label cause">Root Cause</div>
+              <div class="p-text"><code>Add-Type -OutputAssembly</code> GUI binary generation is restricted on some Windows 11 policies, and <code>Split-Path -LiteralPath -Parent</code> throws a parameter-set error in PowerShell 5.1.</div>
+            </div>
+            <div class="p-box">
+              <div class="p-label fix">Implemented Fix</div>
+              <div class="p-text">Standardized on pure in-memory compiled <code>.vbs + .bat</code> with zero-UAC local whitelist (<code>Off_Screen_Hardware</code> + <code>.offscreen_task_path</code>) and a standalone folder-local <code>Generate_Shortcuts.bat</code> using .NET <code>System.IO</code>.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 POWER & LOCK SECURITY MATRIX -->
+    <section class="dash-panel" id="architecture" style="--panel-accent:var(--cat-8);">
+      <button class="dash-panel-header" onclick="togglePanel('architecture')">
+        <span class="dash-panel-title">🔒 Power &amp; Lock Security Matrix</span>
+        <span class="dash-panel-meta">03 / ARCHITECTURE <span class="chev">▼</span></span>
+      </button>
+      <div class="dash-panel-body">
+        <div class="table-wrap" style="margin-bottom:16px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>CONSOLELOCK State</th>
+                <th>Wake Behavior</th>
+                <th>Background Processes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="default-col">Normal Desktop Use</td>
+                <td class="param-col">1 (Enabled)</td>
+                <td class="desc-col">Untouched Windows default behavior.</td>
+                <td class="desc-col">Normal OS scheduling.</td>
+              </tr>
+              <tr>
+                <td class="default-col">Start &gt; Sleep / Hibernate</td>
+                <td class="param-col">1 (Enabled)</td>
+                <td class="desc-col">Native kernel lock directly to PIN/password. Zero desktop preview, zero terminal flash.</td>
+                <td class="desc-col">Suspended by OS as expected.</td>
+              </tr>
+              <tr>
+                <td class="default-col">Off_Screen Active</td>
+                <td class="param-col">0 (Scoped Only)</td>
+                <td class="desc-col">1-click / 1-key returns straight to open window, immediately restoring <code>CONSOLELOCK = 1</code>.</td>
+                <td class="desc-col">Kept active via <code>ES_SYSTEM_REQUIRED</code> (AC power).</td>
+              </tr>
+              <tr>
+                <td class="default-col">Lid Close / Sleep During Off_Screen</td>
+                <td class="param-col">Restored to 1</td>
+                <td class="desc-col"><code>PBT_APMSUSPEND</code> restores <code>CONSOLELOCK = 1</code> and executes <code>LockWorkStation()</code> before suspend completes.</td>
+                <td class="desc-col">Suspended cleanly after lock.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid-2">
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>Command: Clean Uninstall &amp; Restore CONSOLELOCK = 1</span>
+              <button class="copy-btn" onclick="copyText('wscript.exe &quot;Off_Screen.vbs&quot; --uninstall', this)">Copy</button>
+            </div>
+            <pre>wscript.exe "Off_Screen.vbs" --uninstall</pre>
+          </div>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>Manual Revert (Admin Terminal)</span>
+              <button class="copy-btn" onclick="copyRevert(this)">Copy</button>
+            </div>
+            <pre>powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1
+powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1
+powercfg /SETACTIVE SCHEME_CURRENT</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 PERSONALIZATION -->
+    <section class="dash-panel" id="personalization" style="--panel-accent:var(--cat-5);">
+      <button class="dash-panel-header" onclick="togglePanel('personalization')">
+        <span class="dash-panel-title">🎛️ Personalization &amp; Top-of-File Configuration</span>
+        <span class="dash-panel-meta">04 / PERSONALIZATION <span class="chev">▼</span></span>
+      </button>
+      <div class="dash-panel-body">
+        <p style="color:var(--text2);">
+          All timing thresholds and lock-bypass toggles sit at the top of <code>Off_Screen.bat</code> as named <code>CFG_*</code> variables (in milliseconds). Values are parsed at runtime by <code>Get-CfgInt</code> with minimum bounds checking, so changes apply on the next shortcut press without re-installing the task.
+        </p>
+
+        <div class="filter-bar">
+          <input type="text" class="filter-input" id="paramFilter" placeholder="Filter CFG_* parameters..." oninput="filterParams()" />
+          <span class="tag tag-amber" id="paramCount">8 parameters</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="paramTable">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th>Default</th>
+                <th>Runtime Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="param-col">CFG_KEY_RELEASE_MAX_MS</td><td class="default-col">2500</td><td class="desc-col">Maximum wait (ms) for shortcut keys (<code>Ctrl</code>, <code>Alt</code>, <code>Shift</code>, <code>Num 0</code>, mouse buttons) to be released before sending <code>MONITOR_OFF</code>. Set <code>0</code> to skip wait.</td></tr>
+              <tr><td class="param-col">CFG_INIT_GRACE_MS</td><td class="default-col">2200</td><td class="desc-col">Grace window after initial screen-off before the anti-mouse-bump watcher begins monitoring display state (min 500 ms).</td></tr>
+              <tr><td class="param-col">CFG_MOUSE_SETTLE_MS</td><td class="default-col">2000</td><td class="desc-col">Duration the mouse cursor must remain still after an accidental bump before issuing a clean re-off command (min 200 ms).</td></tr>
+              <tr><td class="param-col">CFG_REOFF_COOLDOWN_MS</td><td class="default-col">3200</td><td class="desc-col">Minimum cooldown between consecutive <code>MONITOR_OFF</code> calls to prevent monitor power-cycling flicker (min 500 ms).</td></tr>
+              <tr><td class="param-col">CFG_WATCH_POLL_MS</td><td class="default-col">350</td><td class="desc-col">Watcher timer tick interval checking cursor position changes and display power state (min 50 ms).</td></tr>
+              <tr><td class="param-col">CFG_WAKE_TIMEOUT_MS</td><td class="default-col">1200</td><td class="desc-col">Maximum duration to keep pulsing display wake signals if Windows has not yet sent <code>_displayState == 1</code> (min 200 ms).</td></tr>
+              <tr><td class="param-col">CFG_WAKE_RETRY_MS</td><td class="default-col">120</td><td class="desc-col">Interval between wake pulses inside <code>WakeTimer_Tick</code> until display confirms ON (min 30 ms).</td></tr>
+              <tr><td class="param-col">CFG_SKIP_SIGNIN_LOCK</td><td class="default-col">1</td><td class="desc-col"><code>1</code> temporarily sets <code>CONSOLELOCK = 0</code> via <code>powrprof.dll</code> strictly while active and restores <code>1</code> on exit; <code>0</code> leaves lock policy untouched.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 LEARNING CRUNCHES & SKILLS -->
+    <section class="dash-panel" id="learning" style="--panel-accent:var(--cat-2);">
+      <button class="dash-panel-header" onclick="togglePanel('learning')">
+        <span class="dash-panel-title">🎓 Learning Crunches &amp; Skills Exposure</span>
+        <span class="dash-panel-meta">05 / LEARNING <span class="chev">▼</span></span>
+      </button>
+      <div class="dash-panel-body">
+        <div class="grid-3">
+          <div class="info-card" style="--card-accent:var(--cat-1);">
+            <h3>Win32 Power &amp; Display Internals</h3>
+            <ul>
+              <li>Distinction between hardware power commands (<code>SC_MONITORPOWER</code>) vs. software screen dimmers/overlays.</li>
+              <li>How Windows 11 Modern Standby (S0ix) interacts with <code>SetThreadExecutionState</code> and display-off events.</li>
+              <li>Direct native power policy editing via <code>powrprof.dll</code> (<code>PowerGetActiveScheme</code>, <code>PowerWriteACValueIndex</code>, <code>PowerWriteDCValueIndex</code>, <code>PowerSetActiveScheme</code>) without spawning <code>powercfg.exe</code>.</li>
+            </ul>
+          </div>
+
+          <div class="info-card" style="--card-accent:var(--cat-8);">
+            <h3>Low-Level Input &amp; Window Messaging</h3>
+            <ul>
+              <li>Installing and safely unhooking global low-level hooks (<code>WH_KEYBOARD_LL</code>, <code>WH_MOUSE_LL</code>) via <code>SetWindowsHookEx</code>.</li>
+              <li>Receiving kernel power broadcasts in <code>WndProc</code> (<code>WM_POWERBROADCAST</code>, <code>PBT_POWERSETTINGCHANGE</code>, <code>PBT_APMSUSPEND</code>) and marshaling native structs with <code>Marshal.ReadInt32</code>.</li>
+              <li>Solving display-off input absorption using <code>SendInput</code> with a non-intrusive unassigned virtual key-up (<code>0xFF</code>).</li>
+            </ul>
+          </div>
+
+          <div class="info-card" style="--card-accent:var(--cat-2);">
+            <h3>Concurrency, Safety &amp; Architecture</h3>
+            <ul>
+              <li>Preventing duplicate background instances using named OS <code>Mutex</code> guards.</li>
+              <li>Eliminating race conditions between background timers and wake callbacks using <code>volatile</code> state flags and <code>Stopwatch</code> monotonic timing.</li>
+              <li>Understanding Windows Secure Desktop (<code>WinSta0\Winlogon</code>) isolation and why scoped pre-sleep locking beats post-wake workarounds.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="info-card" style="--card-accent:var(--cat-4); margin-top:14px;">
+          <h3>Technical Skills Gained</h3>
+          <div class="skill-badge-list">
+            <span class="skill-badge">Win32 P/Invoke (user32 / kernel32 / powrprof)</span>
+            <span class="skill-badge">Low-Level Keyboard &amp; Mouse Hooks</span>
+            <span class="skill-badge">WM_POWERBROADCAST &amp; WndProc</span>
+            <span class="skill-badge">Native Struct Marshaling (SendInput)</span>
+            <span class="skill-badge">Windows Modern Standby &amp; CONSOLELOCK</span>
+            <span class="skill-badge">Task Scheduler Zero-UAC SDDL Whitelist</span>
+            <span class="skill-badge">Mutex Single-Instance Guarding</span>
+            <span class="skill-badge">C# / PowerShell / Batch Polyglot Design</span>
+            <span class="skill-badge">Script vs. Compiled .EXE Tradeoff Analysis</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <span class="syafaware-badge">🖥️ Off_Screen Technical Showcase</span>
+    </div>
+    <div>Files: <code>Off_Screen.vbs</code> / <code>Off_Screen.bat</code> / <code>Generate_Shortcuts.bat</code></div>
+  </footer>
+
+  <div class="toast-banner" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <!-- Individualized Page Interactive Logic -->
+  <script>
+    const stages = {
+      launch: {
+        title: "1. Launch & Hotkey Release Wait",
+        desc: "Off_Screen.vbs checks .offscreen_task_path and fires the whitelisted task Off_Screen_Hardware with zero UAC prompt. Before turning off the panel, the script polls GetAsyncKeyState until Ctrl, Alt, Shift, Num 0, and mouse buttons are released (bounded by CFG_KEY_RELEASE_MAX_MS) so releasing the shortcut never wakes the screen immediately.",
+        meta: [
+          ["Mutex Guard", "Local\\OffScreen_Portable_Guard", "kv-v"],
+          ["Elevation", "Task Scheduler (Highest) / 0 UAC", "kv-on"],
+          ["Key Release Cap", "CFG_KEY_RELEASE_MAX_MS (2500 ms)", "kv-v"],
+          ["Window Visibility", "Hidden 1x1 Off-Screen Form", "kv-v"]
+        ]
+      },
+      active: {
+        title: "2. Display Power-Off (Active State)",
+        desc: "OnShown sets ES_CONTINUOUS | ES_SYSTEM_REQUIRED to keep apps, games, and AI chats running, calls powrprof.dll to set CONSOLELOCK = 0 (if enabled), attaches WH_KEYBOARD_LL, WH_MOUSE_LL, and GUID_CONSOLE_DISPLAY_STATE notifications, then sends SC_MONITORPOWER (MONITOR_OFF = 2) directly to this.Handle.",
+        meta: [
+          ["Display State", "MONITOR_OFF (Backlight Cut)", "kv-off"],
+          ["CPU / Network", "Active (ES_SYSTEM_REQUIRED)", "kv-on"],
+          ["CONSOLELOCK", "0 (Temporarily Scoped)", "kv-off"],
+          ["CPU Usage", "~0% (Event-Driven Hooks)", "kv-on"]
+        ]
+      },
+      bump: {
+        title: "3. Accidental Mouse Bump Recovery",
+        desc: "If the mouse moves or scrolls, the hook updates _lastMouseMs without triggering wake. Once the initial grace period passes (CFG_INIT_GRACE_MS) and the cursor stays stationary for CFG_MOUSE_SETTLE_MS (2000 ms) with cooldown respected (CFG_REOFF_COOLDOWN_MS), a single clean MONITOR_OFF command turns the display back off without flickering.",
+        meta: [
+          ["Trigger Input", "WM_MOUSEMOVE / WM_MOUSEWHEEL", "kv-v"],
+          ["Initial Grace", "CFG_INIT_GRACE_MS (2200 ms)", "kv-v"],
+          ["Settle Wait", "CFG_MOUSE_SETTLE_MS (2000 ms)", "kv-v"],
+          ["Re-Off Cooldown", "CFG_REOFF_COOLDOWN_MS (3200 ms)", "kv-v"]
+        ]
+      },
+      wake: {
+        title: "4. 1-Click / 1-Key Wake Sequence",
+        desc: "The first keydown or mouse button click stops the watcher, unhooks inputs, and launches PulseDisplayOn: asserts ES_DISPLAY_REQUIRED, posts MONITOR_ON to HWND_BROADCAST, and sends an unassigned key-up (0xFF) via SendInput. Once Windows reports _displayState == 1 (or CFG_WAKE_TIMEOUT_MS elapses), Cleanup restores CONSOLELOCK = 1 and closes cleanly.",
+        meta: [
+          ["Wake Inputs", "Any KeyDown / Any Mouse Click", "kv-on"],
+          ["Pulse Interval", "CFG_WAKE_RETRY_MS (120 ms)", "kv-v"],
+          ["Wake Timeout", "CFG_WAKE_TIMEOUT_MS (1200 ms)", "kv-v"],
+          ["On Exit", "CONSOLELOCK Restored -> 1", "kv-on"]
+        ]
+      },
+      suspend: {
+        title: "5. Real Sleep / Hibernate Privacy Safety Net",
+        desc: "If the user closes the laptop lid or triggers real Sleep/Hibernate while Off_Screen is still running, WndProc intercepts WM_POWERBROADCAST (PBT_APMSUSPEND), restores CONSOLELOCK = 1 immediately, calls LockWorkStation() while the display is still off, and exits—preventing any post-sleep desktop exposure.",
+        meta: [
+          ["Intercepted Event", "PBT_APMSUSPEND (0x0004)", "kv-off"],
+          ["Policy Restore", "SetConsoleLock(1)", "kv-on"],
+          ["OS Lock Call", "LockWorkStation() Pre-Sleep", "kv-on"],
+          ["Desktop Leak", "None (Locked Before Suspend)", "kv-on"]
+        ]
+      }
+    };
+
+    function showStage(key, btn) {
+      const s = stages[key];
+      const rows = s.meta.map(([k, v, cls]) => `<div><span class="kv-k">${k}:</span> <span class="${cls}">${v}</span></div>`).join("");
+      document.getElementById("stageDetail").innerHTML = `
+        <div>
+          <h4>${s.title}</h4>
+          <p style="margin-bottom:0;font-size:0.9rem;color:var(--text2);">${s.desc}</p>
+        </div>
+        <div class="step-meta">${rows}</div>
+      `;
+      if (btn) {
+        document.querySelectorAll(".step-tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      }
+    }
+
+    function filterParams() {
+      const q = document.getElementById("paramFilter").value.trim().toLowerCase();
+      const rows = document.querySelectorAll("#paramTable tbody tr");
+      let shown = 0;
+      rows.forEach(r => {
+        const match = r.innerText.toLowerCase().includes(q);
+        r.style.display = match ? "" : "none";
+        if (match) shown++;
+      });
+      document.getElementById("paramCount").textContent = shown + (shown === 1 ? " parameter" : " parameters");
+    }
+
+    function copyText(text, btn) {
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied";
+        showToast("Copied to clipboard");
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+      });
+    }
+
+    function copyRevert(btn) {
+      copyText(
+        "powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1\n" +
+        "powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 1\n" +
+        "powercfg /SETACTIVE SCHEME_CURRENT",
+        btn
+      );
+    }
+
+    // Boot Part 1 saved theme, Calibri typography & initial lifecycle stage
+    applyTheme(uiState.theme, true);
+    applyTypography();
+    updateBackButton();
+    showStage("launch");
+  </script>
+</body>
+</html>
